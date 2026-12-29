@@ -20,104 +20,90 @@ const Nearby = (() => {
     ['海鮮', /海鮮|海產|seafood/i], ['小籠包|小籠湯包', soupBun],
     ['便當', /便當|飯包|bento/i], ['早午餐', /早午餐|brunch/i],
     ['台式|臺式|台菜|臺菜|台灣小吃|小吃', taiwanese],
-    ['滷肉飯|魯肉飯', /滷肉飯|魯肉飯|肉燥飯/], ['雞肉飯',/雞肉飯|chicken_rice/i],
-    ['早餐', /早餐|蛋餅|燒餅|豆漿|breakfast/i], ['甜點|甜品|甜食', sweets], ['冰品',/冰品|冰淇淋|雪花冰|剉冰|ice_cream|gelato/i],
-    ['港式|飲茶', /港式|飲茶|叉燒包|dim_sum|cantonese/i], ['臭豆腐',/臭豆腐/],
-    ['豬排',/豬排|tonkatsu/i], ['蔬食|素食',/蔬食|素食|vegetarian|vegan/i]
+    ['滷肉飯|魯肉飯', /滷肉飯|魯肉飯|肉燥飯/], ['雞肉飯', /雞肉飯|chicken_rice/i],
+    ['早餐', /早餐|蛋餅|燒餅|豆漿|breakfast/i], ['甜點|甜品|甜食', sweets], ['冰品', /冰品|冰淇淋|雪花冰|剉冰|ice_cream|gelato/i],
+    ['港式|飲茶', /港式|飲茶|叉燒包|dim_sum|cantonese/i], ['臭豆腐', /臭豆腐/],
+    ['豬排', /豬排|tonkatsu/i], ['蔬食|素食', /蔬食|素食|vegetarian|vegan/i]
   ].flatMap(([names, pattern]) => names.split('|').map(name => [name, pattern])));
-  // 每個分類的照片和參考價取自本站相同類型餐點，不當作店家菜單。
+
+  // 每個料理分類的示意圖與常見參考價區間（僅作參考，實際售價以店家為準）
   const profiles = [
-    ['拉麵', /拉麵|ramen/i, 'ramen ramen2', '濃郁'],
-    ['牛肉麵', /牛肉麵|beef_noodle/i, 'beefnoodle', '鹹香'],
-    ['麻辣鍋', /麻辣.*鍋|麻辣燙|spicy_hot_pot/i, 'hotpot2 hotpot', '麻辣 香辣 濃郁'],
-    ['火鍋', hotPot, 'hotpot hotpot2', ''],
-    ['壽司', /壽司|sushi/i, 'sushi', '清爽 鮮味'],
-    ['小籠包', soupBun, 'xiaolongbao xiaolongbao2', '鮮味'],
-    ['豬排', /豬排|tonkatsu/i, 'tonkatsu tonkatsu2', '鹹香'],
-    ['滷肉飯', /[滷魯爌焢]肉飯|肉燥飯/, 'lurou lurou2', '鹹香 濃郁'],
-    ['雞肉飯', /雞肉飯|chicken_rice/i, 'chickenrice', '鹹香'],
-    ['雞湯', /雞湯|燉雞/, 'chickensoup', '清爽 鮮味'],
-    ['咖哩', /咖[哩喱]|curry/i, 'curryrice currynoodle', '濃郁'],
-    ['牛排', /牛排|steak/i, 'steak steak2', '鹹香'],
-    ['義大利麵', pasta, 'pasta', ''],
-    ['泰式料理', thai, 'thai', ''],
-    ['海鮮', /海鮮|海產|seafood/i, 'seafood taiwanese', '鮮味'],
-    ['臭豆腐', /臭豆腐/, 'steamedtofu spicytofu', ''],
-    ['港式點心', /港式|飲茶|點心樓|dim_sum|cantonese/i, 'dimsum', ''],
-    ['自助百匯', /百匯|吃到飽|buffet/i, 'buffet', ''],
-    ['麵線', /麵線/, 'vermicelli', '鮮味'],
-    ['麵食', /麵館|麵店|湯麵|noodle/i, 'noodlesoup wonton vermicelli', ''],
-    ['豆漿燒餅', /豆漿|燒餅/, 'shaobing eggpancake', ''],
-    ['早餐', /早餐|早午餐|蛋餅|brunch|breakfast/i, 'eggpancake sandwich shaobing', ''],
-    ['冰品', /冰品|剉冰|冰店|冰淇淋|冰果|芋圓|ice_cream/i, 'shavedice taroballs', '甜味'],
-    ['甜點', sweets, 'eggyolk taropuree taroballs', '甜味'],
-    ['日式料理', japanese, 'ramen sushi tonkatsu', ''],
-    ['蔬食', /素食|蔬食|vegan|vegetarian/i, '', '清爽'],
-    ['台式小吃', taiwanese, 'guabao agei riceroll scallion', '']
-  ];
+    ['拉麵', /拉麵|ramen/i, 'ramen', '濃郁', 180, 350],
+    ['牛肉麵', /牛肉麵|beef_noodle/i, 'beefnoodle', '鹹香', 150, 320],
+    ['麻辣鍋', /麻辣.*鍋|麻辣燙|spicy_hot_pot/i, 'hotpot2', '麻辣 香辣 濃郁', 250, 700],
+    ['火鍋', hotPot, 'hotpot', '', 200, 550],
+    ['壽司', /壽司|sushi/i, 'sushi', '清爽 鮮味', 160, 500],
+    ['小籠包', soupBun, 'xiaolongbao', '鮮味', 120, 380],
+    ['豬排', /豬排|tonkatsu/i, 'tonkatsu', '鹹香', 200, 420],
+    ['滷肉飯', /[滷魯爌焢]肉飯|肉燥飯/, 'lurou', '鹹香 濃郁', 45, 120],
+    ['雞肉飯', /雞肉飯|chicken_rice/i, 'chickenrice', '鹹香', 50, 120],
+    ['雞湯', /雞湯|燉雞/, 'chickensoup', '清爽 鮮味', 140, 260],
+    ['咖哩', /咖[哩喱]|curry/i, 'curryrice', '濃郁', 140, 320],
+    ['牛排', /牛排|steak/i, 'steak', '鹹香', 220, 680],
+    ['義大利麵', pasta, 'pasta', '', 160, 380],
+    ['泰式料理', thai, 'thai', '', 180, 450],
+    ['海鮮', /海鮮|海產|seafood/i, 'seafood', '鮮味', 250, 700],
+    ['臭豆腐', /臭豆腐/, 'steamedtofu', '', 65, 120],
+    ['港式點心', /港式|飲茶|點心樓|dim_sum|cantonese/i, 'dimsum', '', 180, 480],
+    ['自助百匯', /百匯|吃到飽|buffet/i, 'buffet', '', 600, 1400],
+    ['麵線', /麵線/, 'vermicelli', '鮮味', 55, 95],
+    ['麵食', /麵館|麵店|湯麵|noodle/i, 'noodlesoup', '', 70, 180],
+    ['豆漿燒餅', /豆漿|燒餅/, 'shaobing', '', 45, 100],
+    ['早餐', /早餐|早午餐|蛋餅|brunch|breakfast/i, 'eggpancake', '', 60, 220],
+    ['冰品', /冰品|剉冰|冰店|冰淇淋|冰果|芋圓|ice_cream/i, 'shavedice', '甜味', 60, 180],
+    ['甜點', sweets, 'eggyolk', '甜味', 70, 220],
+    ['日式料理', japanese, 'ramen', '', 180, 480],
+    ['蔬食', /素食|蔬食|vegan|vegetarian/i, '', '清爽', 100, 280],
+    ['台式小吃', taiwanese, 'guabao', '', 60, 180]
+  ].map(([name, pattern, img, notes, lo, hi]) => ({
+    name,
+    pattern,
+    notes: notes ? notes.split(' ') : [],
+    reference: {
+      image: img ? `assets/images/dish-${img}.jpg` : 'assets/images/hero-food.jpg',
+      lo,
+      hi
+    }
+  }));
+
   const tastes = {
-    清爽:/清淡|清爽|清燉|清湯|沙拉|輕食|salad|poke/i,
-    濃郁:/濃郁|濃厚|濃湯|豚骨|奶油|重口味/,
-    香辣:/香辣|麻辣|辣椒|辣味|川菜|川味|紅油|sichuan|spicy/i,
-    麻辣:/麻辣|花椒|川味|sichuan/i,
-    酸辣:/酸辣|冬蔭|酸菜魚|tom.yum/i,
-    酸甜:/酸甜|糖醋|梅子|檸檬|百香果/,
-    酸味:/酸|醋|檸檬|梅子/,
-    甜味:/甜|糖水|蜂蜜|布丁|dessert/i,
-    鹹香:/鹹香|鹽酥|鹹酥|鹽烤|鹹味|鹹水|滷味|紅燒|醬燒/,
-    鮮味:/鮮|魚湯|蛤蜊|蝦仁|生魚片/,
-    蒜香:/蒜|garlic/i, 椒麻:/椒麻|花椒|藤椒/, 煙燻:/煙燻|炭烤|炭燒|smoked/i
+    清爽: /清淡|清爽|清燉|清湯|沙拉|輕食|salad|poke/i,
+    濃郁: /濃郁|濃厚|濃湯|豚骨|奶油|重口味/,
+    香辣: /香辣|麻辣|辣椒|辣味|川菜|川味|紅油|sichuan|spicy/i,
+    麻辣: /麻辣|花椒|川味|sichuan/i,
+    酸辣: /酸辣|冬蔭|酸菜魚|tom.yum/i,
+    酸甜: /酸甜|糖醋|梅子|檸檬|百香果/,
+    酸味: /酸|醋|檸檬|梅子/,
+    甜味: /甜|糖水|蜂蜜|布丁|dessert/i,
+    鹹香: /鹹香|鹽酥|鹹酥|鹽烤|鹹味|鹹水|滷味|紅燒|醬燒/,
+    鮮味: /鮮|魚湯|蛤蜊|蝦仁|生魚片/,
+    蒜香: /蒜|garlic/i,
+    椒麻: /椒麻|花椒|藤椒/,
+    煙燻: /煙燻|炭烤|炭燒|smoked/i
   };
-  const avoid = {
-    牛:/牛(?!奶|乳|角麵包)|beef|steak|wagyu/i,
-    豬:/豬|豚|叉燒|培根|香腸|排骨|焢肉|[滷魯]肉|肉燥|大腸|腿庫|火腿|pork|bacon|tonkotsu/i,
-    雞:/雞(?!蛋)|chicken/i, 羊:/羊(?!奶|乳)|lamb|mutton/i, 鴨:/鴨|duck/i,
-    海鮮:/海鮮|海產|水產|魚|蝦|蟹|蚵|貝|蛤|魷|花枝|小卷|壽司|seafood|fish|sushi|shrimp/i,
-    魚:/魚|壽司|fish|sushi/i, 蝦蟹:/蝦|蟹|shrimp|crab|lobster/i,
-  };
-  function accepts(s,p,checkTaste = true) {
-    const text = s.live ? s.text : s.name+' '+s.dish;
-    // A shop name alone must not turn a different menu item into the requested dish.
+
+  function accepts(s, p, checkTaste = true) {
+    const text = s.text || '';
     const query = foods.get(p.cuisine);
     if (p.cuisine !== '不限') {
-      const evidence = s.live ? s.text : [s.dish,s.kind].join(' ');
-      const broad = [thai,japanese,taiwanese,hotPot].includes(query);
-      if (!query?.test(evidence) && !(broad && query.test(s.name))) return false;
-      if (s.live && query === taiwanese && /burger|breakfast|brunch|咖啡|早餐|早午餐|甜點|豆花|蛋糕|冰淇淋|cafe|dessert/i.test(s.text)) return false;
-      if (s.live && query === pasta && /蛋糕|洋菓子|甜點|pancake|dessert/i.test(s.text) && !pasta.test(s.name)) return false;
+      if (!query?.test(text)) return false;
+      if (query === taiwanese && /burger|breakfast|brunch|咖啡|早餐|早午餐|甜點|豆花|蛋糕|冰淇淋|cafe|dessert/i.test(text)) return false;
+      if (query === pasta && /蛋糕|洋菓子|甜點|pancake|dessert/i.test(text) && !pasta.test(s.name)) return false;
     }
     if (!checkTaste || p.flavor === '不限') return true;
-    if (!s.live && s.flavor.includes(p.flavor)) return true;
-    if (!s.live && profiles.find(group=>group[1].test(text))?.[3].split(' ').includes(p.flavor)) return true;
     return tastes[p.flavor]?.test(text) || s.notes?.includes(p.flavor);
   }
-  // Do not infer the price of an individual hot pot from an all-you-can-eat buffet.
-  let potSamples = [];
+
   function potReference(s) {
     const buffet = /吃到飽|自助百匯|buffet|涮乃葉|和牛涮/i.test(s.text);
-    const samples = potSamples.filter(row=>row.buffet === buffet);
-    if (!samples.length) return null;
-    const prices = samples.map(listedTotal);
-    return {lo:Math.min(...prices),hi:Math.max(...prices),image:'assets/images/dish-hotpot2.jpg'};
-  }
-  let thaiSingle;
-  function prepare(stores) {
-    const prices = stores.filter(s=>s.kind==='泰式料理' && !hotPot.test(s.dish)).map(listedTotal);
-    thaiSingle = {lo:Math.min(...prices),hi:Math.max(...prices),image:'assets/images/dish-thai.jpg'};
-    potSamples = stores.filter(s=>/dish-hotpot2?\.jpg$/.test(s.image)).map(s=>({
-      ...s,buffet:/吃到飽|自助百匯/.test(s.dish+s.priceLabel)
-    }));
-    for (const profile of profiles) {
-      if (!profile[2]) continue;
-      const ids = profile[2].split(' ');
-      const samples = stores.filter(s=>ids.includes(s.image.split('dish-')[1].split('.')[0]));
-      const prices = samples.map(listedTotal);
-      profile[4] = {image:'assets/images/dish-'+ids[0]+'.jpg', lo:Math.min(...prices), hi:Math.max(...prices)};
-    }
+    return buffet
+      ? { lo: 500, hi: 1100, image: 'assets/images/dish-hotpot2.jpg' }
+      : { lo: 180, hi: 480, image: 'assets/images/dish-hotpot.jpg' };
   }
 
   const cache = new Map();
   let cooldown = 0;
+
   async function fetchArea(point, km) {
     const lat = point.lat.toFixed(3), lng = point.lng.toFixed(3);
     const key = [lat, lng, km].join('/');
@@ -127,102 +113,119 @@ const Nearby = (() => {
     const abort = new AbortController();
     const timer = setTimeout(() => abort.abort(), 12000);
     try {
-      // Include a margin for coordinate rounding. Exact distances are checked locally.
-      const data = '[out:json][timeout:10];nwr(around:' + (km*1000+90) + ',' + lat + ',' + lng +
+      const data = '[out:json][timeout:10];nwr(around:' + (km * 1000 + 90) + ',' + lat + ',' + lng +
         ')["amenity"~"^(restaurant|fast_food|cafe|ice_cream|food_court)$"]["name"];out center tags;';
       const response = await fetch('https://overpass-api.de/api/interpreter', {
-        method:'POST', body:new URLSearchParams({data}), signal:abort.signal,
-        credentials:'omit', referrerPolicy:'no-referrer'
+        method: 'POST',
+        body: new URLSearchParams({ data }),
+        signal: abort.signal,
+        credentials: 'omit',
+        referrerPolicy: 'no-referrer'
       });
       if (!response.ok) throw new Error(String(response.status));
       const json = await response.json();
       if (json.remark || !Array.isArray(json.elements)) throw new Error('Incomplete data');
       const rows = json.elements.map(normalize).filter(Boolean);
       if (cache.size >= 6) cache.delete(cache.keys().next().value);
-      cache.set(key, {rows, until:Date.now()+600000});
+      cache.set(key, { rows, until: Date.now() + 600000 });
       return rows;
     } catch (error) {
       cooldown = Date.now() + (error.message === '429' ? 30000 : 3000);
       throw error;
-    } finally { clearTimeout(timer); }
+    } finally {
+      clearTimeout(timer);
+    }
   }
+
   function normalize(row) {
     const t = row?.tags, pos = row?.center || row;
     if (!t?.name || !Number.isFinite(pos.lat) || !Number.isFinite(pos.lon) ||
-        !['node','way','relation'].includes(row.type) || !Number.isSafeInteger(row.id)) return null;
+        !['node', 'way', 'relation'].includes(row.type) || !Number.isSafeInteger(row.id)) return null;
     const id = row.type + '/' + row.id;
     const baseName = t['name:zh-Hant'] || t['name:zh'] || t.name;
-    const name = t.branch && !baseName.includes(t.branch) ? baseName+' '+t.branch : baseName;
-    const address = t['addr:full'] || (t['addr:street'] && ['city','district','street','housenumber'].map(k=>t['addr:'+k]).join(''));
-    const types = {restaurant:'餐廳', fast_food:'速食', cafe:'咖啡店', ice_cream:'冰品', food_court:'美食街'};
-    return {id, live:true, name, lat:pos.lat, lng:pos.lon, address:address || '地址未提供，請查看地圖',
-      dish:types[t.amenity] || '餐飲店', hours:t.opening_hours || '未提供，請向店家確認',
-      baseName, text:[baseName,t.name,t['name:en'],t.alt_name,t.brand,t['brand:en'],t.cuisine,t.amenity].join(' ')};
+    const name = t.branch && !baseName.includes(t.branch) ? baseName + ' ' + t.branch : baseName;
+    const address = t['addr:full'] || (t['addr:street'] && ['city', 'district', 'street', 'housenumber'].map(k => t['addr:' + k]).filter(Boolean).join(''));
+    const types = { restaurant: '餐廳', fast_food: '速食', cafe: '咖啡店', ice_cream: '冰品', food_court: '美食街' };
+    return {
+      id,
+      live: true,
+      name,
+      lat: pos.lat,
+      lng: pos.lon,
+      address: address || '地址未提供，請查看地圖',
+      dish: types[t.amenity] || '餐飲店',
+      hours: t.opening_hours || '未提供，請向店家確認',
+      baseName,
+      text: [baseName, t.name, t['name:en'], t.alt_name, t.brand, t['brand:en'], t.cuisine, t.amenity].filter(Boolean).join(' ')
+    };
   }
-  function listedTotal(s) {
-    return /10\s*%/.test(s.priceLabel) ? Math.ceil(s.price*110/100) : s.price;
-  }
-  function withinBudget(s,p) {
-    const {min,max,label} = p.budget;
+
+  function withinBudget(s, p) {
+    const { min, max, label } = p.budget;
     if (label === '不限') return true;
-    if (s.live) return Boolean(p.allowReference && s.reference &&
-      s.reference.lo >= min && s.reference.hi <= max);
-    const total = listedTotal(s);
-    return total >= min && total <= max;
+    if (!s.reference) return false;
+    return s.reference.lo <= max && s.reference.hi >= min;
   }
-  function eligible(s,p) {
-    return withinBudget(s,p);
-  }
+
   function match(s, p) {
-    // The former Jinghua branch is still present in the map data.
-    if (s.name === '赤坂拉麵' && Math.abs(s.lat-25.0487983)<0.0003 && Math.abs(s.lng-121.5622414)<0.0003) return null;
     const query = foods.get(p.cuisine);
     const thaiQuery = query === thai && thai.test(s.text);
-    const specific = ['拉麵','壽司','牛肉麵','義大利麵','小籠包','滷肉飯','早餐'].includes(p.cuisine)
-      ? profiles.find(group=>group[0] === p.cuisine && query.test(s.text)) : null;
-    const profile = specific || (thaiQuery ? profiles.find(group=>group[0] === '泰式料理') : hotPot.test(s.text)
-      ? profiles.find(group=>group[0] === (/麻辣/.test(s.text) ? '麻辣鍋' : '火鍋'))
-      : profiles.find(group=>group[1].test(s.text)));
-    const other = !profile && [...foods].find(([,pattern])=>pattern.test(s.text));
-    const kind = profile?.[0] || other?.[0].split('|')[0] ||
+    const specific = ['拉麵', '壽司', '牛肉麵', '義大利麵', '小籠包', '滷肉飯', '早餐'].includes(p.cuisine)
+      ? profiles.find(group => group.name === p.cuisine && query.test(s.text)) : null;
+    const profile = specific || (thaiQuery ? profiles.find(group => group.name === '泰式料理') : hotPot.test(s.text)
+      ? profiles.find(group => group.name === (/麻辣/.test(s.text) ? '麻辣鍋' : '火鍋'))
+      : profiles.find(group => group.pattern.test(s.text)));
+    const other = !profile && [...foods].find(([, pattern]) => pattern.test(s.text));
+    const kind = profile?.name || other?.[0].split('|')[0] ||
       (/沙拉|輕食|salad|poke/i.test(s.text) ? '輕食' : null) ||
       s.dish;
     if (!kind || /美食街|food_court|已歇業|永久停業/i.test(s.text)) return null;
-    const reference = hotPot.test(s.text) ? potReference(s)
-      : kind === '泰式料理' && /船麵|麵食|打[拋抛]|大心|bheart|noodle/i.test(s.text) ? thaiSingle
-      : profile?.[4];
-    const item = {...s,kind,dish:kind,notes:profile?.[3].split(' '),reference};
-    if (!eligible(item,p) || !accepts(item,p,false)) return null;
-    const tasteMissing = !accepts(item,p);
+    const reference = hotPot.test(s.text)
+      ? potReference(s)
+      : kind === '泰式料理' && /船麵|麵食|打[拋抛]|大心|bheart|noodle/i.test(s.text)
+        ? { lo: 150, hi: 280, image: 'assets/images/dish-thai.jpg' }
+        : profile?.reference || null;
+    const item = { ...s, kind, dish: kind, notes: profile?.notes || [], reference };
+    if (!withinBudget(item, p) || !accepts(item, p, false)) return null;
+    const tasteMissing = !accepts(item, p, true);
     const unknown = [];
-    if (tasteMissing) unknown.push(p.flavor+'口味');
+    if (tasteMissing) unknown.push(p.flavor + '口味');
     if (!reference) unknown.push('價格');
-    return {...item,unknown,tier:tasteMissing ? 1 : 0,tasteMissing,
-      penalty:(reference ? 0 : 5) + unknown.length};
+    return {
+      ...item,
+      unknown,
+      tier: tasteMissing ? 1 : 0,
+      tasteMissing,
+      penalty: (reference ? 0 : 1) + unknown.length
+    };
   }
+
   async function search(pos, prefs, distance, progress) {
     let results = [], failed = false, radius = 0, found = 0;
     const unique = new Map();
-    for (const km of [1,3,5]) {
+    for (const km of [1, 3, 5]) {
       progress(km);
       try {
         const rows = await fetchArea(pos, km);
-        found = Math.max(found,rows.length);
+        found = Math.max(found, rows.length);
         for (const row of rows) {
           const d = distance(row);
           if (d > km) continue;
-          const item = match(row,prefs);
+          const item = match(row, prefs);
           if (!item) continue;
-          const key = [item.name,item.lat.toFixed(4),item.lng.toFixed(4)].join();
-          unique.set(key,{...item,d});
+          const key = [item.name, item.lat.toFixed(4), item.lng.toFixed(4)].join();
+          unique.set(key, { ...item, d });
         }
-        results = [...unique.values()].sort((a,b)=>a.tier-b.tier || a.penalty-b.penalty || a.d-b.d);
+        results = [...unique.values()].sort((a, b) => a.tier - b.tier || a.d - b.d || a.penalty - b.penalty);
         radius = km;
-        if (results.filter(item=>!item.tier).length >= 3) break;
-      } catch { failed = true; break; }
+        if (results.filter(item => !item.tier).length >= 3) break;
+      } catch {
+        failed = true;
+        break;
+      }
     }
-    return {results, failed, radius, found};
+    return { results, failed, radius, found };
   }
-  return {foods,tastes,accepts,prepare,search,eligible,listedTotal};
-})();
 
+  return { foods, tastes, accepts, search };
+})();
