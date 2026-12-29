@@ -903,7 +903,7 @@
   let favorites = new Set(loadStore('mishi_favs', []).filter(id => storeById[id]));
   const state = {
     prefs: null,
-    city: '全部', query: '', sort: 'default',
+    city: '全部', query: '', sort: 'default', locMode: 'auto',
     currentId: null, cursor: -1, ranked: [], activeId: null, userPos: null
   };
 
@@ -993,6 +993,71 @@
     pos.address = addr || pos.city || `${pos.lat.toFixed(4)}, ${pos.lng.toFixed(4)}`;
     return pos;
   }
+  async function forwardGeocode(query) {
+    const q = encodeURIComponent(query.trim());
+    const providers = [
+      {
+        url: `https://nominatim.openstreetmap.org/search?format=jsonv2&q=${q}&accept-language=zh-TW&limit=1&addressdetails=1`,
+        parse: list => {
+          const item = Array.isArray(list) ? list[0] : null;
+          if (!item) return null;
+          const lat = Number(item.lat), lng = Number(item.lon);
+          if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+          const a = item.address || {};
+          const addr = joinAddressParts([
+            a.city || a.county || a.state,
+            a.suburb || a.city_district || a.town || a.village || a.borough,
+            a.road || a.pedestrian || a.footway,
+            a.house_number
+          ]) || item.name || query.trim();
+          return { lat, lng, address: addr };
+        }
+      },
+      {
+        url: `https://photon.komoot.io/api?q=${q}&limit=1`,
+        parse: data => {
+          const feat = data?.features?.[0];
+          const coords = feat?.geometry?.coordinates;
+          if (!coords || coords.length < 2) return null;
+          const lng = Number(coords[0]), lat = Number(coords[1]);
+          if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+          const p = feat.properties || {};
+          const addr = joinAddressParts([p.city || p.state, p.district, p.street, p.housenumber]) || p.name || query.trim();
+          return { lat, lng, address: addr };
+        }
+      }
+    ];
+    for (const provider of providers) {
+      const abort = new AbortController();
+      const timer = setTimeout(() => abort.abort(), 5000);
+      try {
+        const res = await fetch(provider.url, { signal: abort.signal, credentials: 'omit', referrerPolicy: 'no-referrer' });
+        if (!res.ok) continue;
+        const parsed = provider.parse(await res.json());
+        if (parsed) {
+          return {
+            lat: parsed.lat,
+            lng: parsed.lng,
+            address: parsed.address,
+            source: 'manual',
+            label: '手動指定位置'
+          };
+        }
+      } catch { /* 改試下一個地理編碼服務 */ }
+      finally { clearTimeout(timer); }
+    }
+    return null;
+  }
+  function formatPosLabel(pos) {
+    if (!pos) return '';
+    if ((pos.source === 'gps' || pos.source === 'browser-network') && Number.isFinite(pos.accuracy)) {
+      const acc = pos.accuracy >= 1000
+        ? `約 ${(pos.accuracy / 1000).toFixed(1)} 公里`
+        : `約 ${Math.round(pos.accuracy)} 公尺`;
+      return `${pos.label}（誤差${acc}）`;
+    }
+    return pos.label || '目前位置';
+  }
   function getBrowserPosition(options) {
     return new Promise((resolve, reject) => {
       if (!navigator.geolocation) { reject(new Error('unsupported')); return; }
@@ -1024,7 +1089,7 @@
       const abort = new AbortController();
       const timer = setTimeout(() => abort.abort(), 5000);
       try {
-        const res = await fetch(ep.url, { signal: abort.signal, credentials: 'omit', referrerPolicy: 'no-referrer' });
+        const res = await fetch(ep.url, { signal: abort.signal, cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer' });
         if (!res.ok) continue;
         const parsed = ep.parse(await res.json());
         if (parsed && Number.isFinite(parsed.lat) && Number.isFinite(parsed.lng) && !(parsed.lat === 0 && parsed.lng === 0)) {
@@ -1033,7 +1098,7 @@
             lng: parsed.lng,
             source: 'ip',
             city: parsed.city,
-            label: parsed.city ? `網路定位（${parsed.city}）` : '網路定位'
+            label: parsed.city ? `網路 IP 定位（${parsed.city}）` : '網路 IP 定位'
           };
         }
       } catch { /* 改試下一個來源 */ }
@@ -1041,14 +1106,30 @@
     }
     return null;
   }
-  async function getPosition({ force = false, onStatus } = {}) {
+  async function getPosition({ mode = state.locMode, manualAddress = '', onStatus } = {}) {
+    if (mode === 'manual') {
+      if (onStatus) onStatus('正在解析輸入的地址位置…');
+      const manualPos = await forwardGeocode(manualAddress);
+      if (manualPos) return manualPos;
+      const err = new Error('manual_not_found');
+      err.code = 'manual_not_found';
+      throw err;
+    }
+    if (mode === 'ip') {
+      if (onStatus) onStatus('正在取得目前網路 IP 位置…');
+      const netPos = await getNetworkPosition();
+      if (netPos) return netPos;
+      const err = new Error('ip_unavailable');
+      err.code = 2;
+      throw err;
+    }
     let denied = false;
     if (navigator.geolocation) {
       try {
         return await getBrowserPosition({
           enableHighAccuracy: true,
           timeout: 8000,
-          maximumAge: force ? 0 : 60000
+          maximumAge: 0
         });
       } catch (err) {
         if (err && err.code === 1) {
@@ -1058,7 +1139,7 @@
             return await getBrowserPosition({
               enableHighAccuracy: false,
               timeout: 6000,
-              maximumAge: force ? 0 : 120000
+              maximumAge: 0
             });
           } catch (err2) {
             if (err2 && err2.code === 1) denied = true;
@@ -1066,7 +1147,7 @@
         }
       }
     }
-    if (onStatus) onStatus('GPS 定位未取得，改用目前電腦的網路位置…');
+    if (onStatus) onStatus('GPS 定位未取得，改用目前網路 IP 位置…');
     const netPos = await getNetworkPosition();
     if (netPos) return { ...netPos, gpsDenied: denied };
     const error = new Error(denied ? 'denied' : 'unavailable');
@@ -1152,6 +1233,33 @@
     refreshOptions(key);
   }
 
+  const locModeButtons = $$('#locModeOptions button');
+  const manualAddressWrap = $('#manualAddressWrap');
+  const manualAddressInput = $('#manualAddress');
+  function setLocMode(mode) {
+    state.locMode = mode;
+    locModeButtons.forEach(btn => btn.setAttribute('aria-pressed', String(btn.dataset.locMode === mode)));
+    manualAddressWrap.hidden = mode !== 'manual';
+    if (mode !== 'manual') {
+      manualAddressInput.removeAttribute('aria-invalid');
+      $('#manualAddressError').textContent = '';
+    }
+    sourceNote(''); clearLivePin();
+    if (state.ranked.length) {
+      state.ranked = [];
+      state.cursor = -1;
+      state.currentId = null;
+      renderStores();
+    }
+    showEmpty('定位方式已切換', '按「推薦今天吃什麼」以新的定位方式重新搜尋。');
+  }
+  $('#locModeOptions').addEventListener('click', (event) => {
+    const btn = event.target.closest('[data-loc-mode]');
+    if (!btn || $('#recommendBtn').disabled) return;
+    setLocMode(btn.dataset.locMode);
+    if (btn.dataset.locMode === 'manual') manualAddressInput.focus();
+  });
+
   function readPreferences() {
     const prefs = {};
     let firstError;
@@ -1162,6 +1270,14 @@
       input.setAttribute('aria-invalid', String(!prefs[key]));
       $('#' + key + 'Error').textContent = prefs[key] ? '' : hint;
       if (!prefs[key] && !firstError) firstError = input;
+    }
+    prefs.locMode = state.locMode;
+    prefs.manualAddress = state.locMode === 'manual' ? manualAddressInput.value.trim() : '';
+    if (state.locMode === 'manual') {
+      const ok = prefs.manualAddress.length >= 2 && prefs.manualAddress.length <= 80;
+      manualAddressInput.setAttribute('aria-invalid', String(!ok));
+      $('#manualAddressError').textContent = ok ? '' : '請輸入要搜尋的地址、地標或捷運站名稱。';
+      if (!ok && !firstError) firstError = manualAddressInput;
     }
     prefs.allowReference = $('#allowReference').checked;
     if (firstError) { firstError.focus(); return null; }
@@ -1343,9 +1459,7 @@
     }
     form.requestSubmit();
   });
-  let forceLocateNext = false;
   $('#refreshNearby').addEventListener('click', () => {
-    forceLocateNext = true;
     state.ranked = [];
     state.cursor = -1;
     state.currentId = null;
@@ -1362,26 +1476,33 @@
       if (window.matchMedia('(max-width: 960px)').matches) $('#resultCard').scrollIntoView({block:'start'});
       return;
     }
-    const forceLocate = forceLocateNext;
-    forceLocateNext = false;
     state.prefs = prefs;
     button.disabled = true;
     const fields = $$('input[type=text]', form);
     $('#allowReference').disabled = true;
+    locModeButtons.forEach(b => b.disabled = true);
     fields.forEach(input => input.readOnly = true);
     resultContent.hidden = resultEmpty.hidden = true;
     resultLoading.hidden = false;
     sourceNote('');
     clearLivePin();
-    $('#resultLoadingText').textContent = '正在取得目前電腦的 GPS / 網路位置…';
+    $('#resultLoadingText').textContent =
+      prefs.locMode === 'manual' ? '正在解析輸入的地址位置…'
+      : prefs.locMode === 'ip' ? '正在取得目前網路 IP 位置…'
+      : '正在即時取得裝置 GPS / 網路位置…';
     let note = '', title = '', hint = '';
     let ranked = [];
     try {
-      let denied = false;
+      let denied = false, manualNotFound = false;
       const pos = await getPosition({
-        force: forceLocate,
+        mode: prefs.locMode,
+        manualAddress: prefs.manualAddress,
         onStatus: msg => { $('#resultLoadingText').textContent = msg; }
-      }).catch(error => { denied = error.code === 1; return null; });
+      }).catch(error => {
+        if (error.code === 1) denied = true;
+        if (error.code === 'manual_not_found') manualNotFound = true;
+        return null;
+      });
       state.userPos = pos;
       if (pos) showUserMarker(pos, false);
       const pricedOnly = prefs.budget.label !== '不限' && !prefs.allowReference;
@@ -1393,7 +1514,7 @@
         addrTask
       ]);
       if (pos) showUserMarker(pos, false);
-      const local = rankStores();
+      const local = manualNotFound ? [] : rankStores();
       const nearby = remote ? remote.results.filter(item =>
         !stores.some(store=>{
           const a = store.name.replace(/\s/g,'');
@@ -1405,7 +1526,7 @@
       const cost = s => (pos ? distTo(s) : 0) + (s.live ? 1.2 + s.penalty * 0.6 : 0);
       if (exact.length) {
         ranked = exact;
-      } else {
+      } else if (!manualNotFound) {
         // Keep cuisine, known prices and distance in force.
         const alternatives = rankStores(false).map(s=>({...s,tier:1,tasteMissing:true}));
         const pool = [...alternatives,...nearby];
@@ -1413,10 +1534,14 @@
         ranked = pool.filter(s=>s.tier === best);
       }
       ranked = orderMeals(ranked.sort((a,b)=>cost(a)-cost(b)));
-      if (!pos) {
+      if (manualNotFound) {
+        note = '找不到輸入的地址或地標。';
+        title = '無法解析這個地址';
+        hint = '請確認輸入內容，或加上縣市與行政區（例如「新北市板橋車站」）再搜尋。';
+      } else if (!pos) {
         note = (denied ? '定位權限遭拒' : '未取得定位') + '，只查北北基精選。';
         title = '精選店家沒有相符結果';
-        hint = '請允許瀏覽器使用位置後重新搜尋，或調整料理或預算。';
+        hint = '請允許瀏覽器使用位置、改用「網路 IP 定位」或「手動輸入地址」再搜尋。';
       } else if (pricedOnly) {
         note = '只查 5 公里內有收錄價格的北北基精選店家。';
         title = '沒有符合預算與用餐條件的精選餐點';
@@ -1434,19 +1559,19 @@
       } else if (!remote.found) {
         note = 'OpenStreetMap 未回傳附近餐廳，已比對附近精選。';
         title = '附近 5 公里缺少餐廳資料';
-        hint = '請確認裝置定位是否正確，再重新搜尋。';
+        hint = '請確認定位是否正確，或切換定位方式再重新搜尋。';
       } else {
         title = '附近 5 公里沒有符合這組條件的店家';
         hint = '可調整料理或預算後再搜尋。';
       }
       if (ranked.length) {
         const first = ranked[0];
-        const locPrefix = pos ? `定位來源：${pos.label} · ` : '';
+        const locPrefix = pos ? `定位來源：${formatPosLabel(pos)} · ` : '';
         note += first.tier
           ? locPrefix + '以下 ' + ranked.length + ' 筆備選的口味待確認。'
           : locPrefix + (pos ? '附近 ' : '') + ranked.length + ' 筆推薦 · 優先顯示有餐點價格的店家';
       } else if (pos) {
-        note = `定位來源：${pos.label}。` + note;
+        note = `定位來源：${formatPosLabel(pos)}。` + note;
       }
     } catch (error) {
       console.error('推薦搜尋失敗', error);
@@ -1455,6 +1580,7 @@
     } finally {
       button.disabled = false;
       $('#allowReference').disabled = false;
+      locModeButtons.forEach(b => b.disabled = false);
       fields.forEach(input => input.readOnly = false);
     }
     state.ranked = ranked;
@@ -1563,12 +1689,14 @@
   $('#storeSort').addEventListener('change', async (event) => {
     state.sort = event.target.value;
     if (state.sort === 'distance' && !state.userPos) {
-      toast('正在取得目前電腦位置…');
-      const pos = await getPosition().catch(() => null);
+      toast('正在取得目前位置…');
+      const mode = state.locMode === 'manual' && !manualAddressInput.value.trim() ? 'auto' : state.locMode;
+      const pos = await getPosition({ mode, manualAddress: manualAddressInput.value.trim() }).catch(() => null);
       if (pos) {
+        await attachAddress(pos);
         state.userPos = pos;
         showUserMarker(pos, false);
-        toast(`已取得位置（${pos.label}）`);
+        toast(`已取得位置（${formatPosLabel(pos)}）`);
       }
     }
     renderStores();
@@ -1602,7 +1730,7 @@
     if (userMarker) userMarker.remove();
     const popupEl = document.createElement('div');
     const titleEl = document.createElement('strong');
-    titleEl.textContent = `你的位置（${pos.label || '目前位置'}）`;
+    titleEl.textContent = `你的位置（${formatPosLabel(pos)}）`;
     popupEl.append(titleEl);
     if (pos.address) {
       popupEl.append(document.createElement('br'), document.createTextNode(pos.address));
@@ -1734,14 +1862,15 @@
     const origText = btn.textContent;
     btn.textContent = '定位中…';
     try {
-      const pos = await getPosition({ force: true });
+      const mode = state.locMode === 'manual' && !manualAddressInput.value.trim() ? 'auto' : state.locMode;
+      const pos = await getPosition({ mode, manualAddress: manualAddressInput.value.trim() });
       await attachAddress(pos);
       state.userPos = pos;
       showUserMarker(pos, true);
       renderStores();
-      toast(`已定位到你的位置（${pos.address || pos.label}）`);
+      toast(`已定位到：${pos.address || formatPosLabel(pos)}`);
     } catch {
-      toast('無法取得位置，請檢查瀏覽器權限或網路連線');
+      toast('無法取得位置，請檢查權限、網路或切換定位方式');
     } finally {
       btn.disabled = false;
       btn.textContent = origText;
@@ -1850,25 +1979,4 @@
   renderStores();
   initMap();
   onScroll();
-  // 靜默取得目前電腦的定位（若已授權 GPS 則用 GPS，否則先用網路定位），不干擾初次瀏覽
-  (async () => {
-    let pos = null;
-    try {
-      if (navigator.permissions?.query) {
-        const perm = await navigator.permissions.query({ name: 'geolocation' });
-        if (perm.state === 'granted') {
-          pos = await getBrowserPosition({ enableHighAccuracy: true, timeout: 6000, maximumAge: 60000 }).catch(() => null);
-        }
-      }
-    } catch { /* 忽略不支援 permissions API 的瀏覽器 */ }
-    if (!pos) pos = await getNetworkPosition();
-    if (pos && !state.userPos) {
-      await attachAddress(pos);
-      if (!state.userPos) {
-        state.userPos = pos;
-        showUserMarker(pos, false);
-        renderStores();
-      }
-    }
-  })();
 })();

@@ -419,6 +419,7 @@ section[id] { scroll-margin-top: var(--header-h); }
 .quick-picks button { background:var(--surface); border:1px solid var(--line); border-radius:18px; min-height:32px; padding:4px 11px; font-size:13px; color:var(--muted); }
 .quick-picks button:hover { border-color:var(--accent); }
 .quick-picks button[aria-pressed="true"] { background:var(--accent); color:white; border-color:var(--accent); }
+.manual-addr { margin-top:10px; }
 .photo-note { position:absolute; right:12px; bottom:12px; color:white; background:#221911c9; padding:3px 9px; border-radius:6px; font-size:12px; }
 @media(min-width:961px) {
   .result-card { align-self:start; position:sticky; top:90px; }

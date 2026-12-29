@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&family=Noto+Serif+TC:wght@600;700;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="assets/css/style.css">
+  <link rel="stylesheet" href="assets/css/style.css?v=20261230b">
 </head>
 <body>
   <a class="skip-link" href="#main">跳至主要內容</a>
@@ -104,11 +104,24 @@
               <small id="budgetError" role="alert"></small>
             </div>
 
+            <div class="pref-group">
+              <label for="manualAddress">搜尋定位方式 <span>可切換</span></label>
+              <div id="locModeOptions" class="quick-picks" role="group" aria-label="搜尋定位方式">
+                <button type="button" data-loc-mode="auto" aria-pressed="true">自動（GPS 優先）</button>
+                <button type="button" data-loc-mode="ip" aria-pressed="false">網路 IP 定位</button>
+                <button type="button" data-loc-mode="manual" aria-pressed="false">手動輸入地址</button>
+              </div>
+              <div id="manualAddressWrap" class="manual-addr" hidden>
+                <input id="manualAddress" name="manualAddress" type="text" placeholder="輸入地址、地標或捷運站（例如 台北101、板橋車站）" aria-describedby="manualAddressError">
+                <small id="manualAddressError" role="alert"></small>
+              </div>
+            </div>
+
             <label class="reference-opt"><input type="checkbox" id="allowReference">
               <span>也搜尋同類參考價整段符合預算的地圖店家<small>實際售價未知。未勾選時，指定金額只查有收錄價格的北北基精選店家。</small></span>
             </label>
             <button class="btn btn--primary btn--full" id="recommendBtn" type="submit">推薦今天吃什麼</button>
-            <p class="preference-card__note">優先使用目前電腦的 GPS 定位，無法取得時自動改用網路定位，搜尋 5 公里內的店家。預算留空、填不限或勾選參考價時，會將約略座標傳給 Overpass。</p>
+            <p class="preference-card__note">每次搜尋都會重新取得即時位置（不沿用舊快取），並可自由切換 GPS 優先、網路 IP 定位或手動輸入地址搜尋 5 公里內店家。</p>
           </form>
 
           <div class="result-card" id="resultCard" aria-live="polite">
@@ -301,6 +314,6 @@
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="assets/js/nearby.js"></script>
-  <script src="assets/js/app.js?v=20261230"></script>
+  <script src="assets/js/app.js?v=20261230b"></script>
 </body>
 </html>
