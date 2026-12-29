@@ -925,6 +925,74 @@
     if (d < 0.01) return '不到 10 公尺';
     return d < 1 ? `約 ${Math.round(d * 1000)} 公尺` : `約 ${d.toFixed(1)} 公里`;
   }
+  function searchDistText(s) {
+    const d = distText(s);
+    if (!d) return '';
+    return state.userPos?.address ? `${state.userPos.address} 距離 ${d}` : `距離 ${d}`;
+  }
+  const addressCache = new Map();
+  function joinAddressParts(parts) {
+    const out = [];
+    for (const raw of parts) {
+      const part = (raw || '').trim();
+      if (!part || out.some(prev => prev === part || prev.includes(part))) continue;
+      out.push(part);
+    }
+    return out.join('');
+  }
+  async function reverseGeocode(lat, lng) {
+    const key = `${lat.toFixed(4)},${lng.toFixed(4)}`;
+    if (addressCache.has(key)) return addressCache.get(key);
+    const providers = [
+      {
+        url: `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&accept-language=zh-TW&zoom=18`,
+        parse: d => {
+          const a = d?.address;
+          if (!a) return d?.display_name || '';
+          const joined = joinAddressParts([
+            a.city || a.county || a.state,
+            a.suburb || a.city_district || a.town || a.village || a.borough,
+            a.road || a.pedestrian || a.footway,
+            a.house_number
+          ]);
+          return joined || d.display_name || '';
+        }
+      },
+      {
+        url: `https://photon.komoot.io/reverse?lat=${lat}&lon=${lng}`,
+        parse: d => {
+          const p = d?.features?.[0]?.properties;
+          if (!p) return '';
+          return joinAddressParts([p.city || p.state, p.district, p.street, p.housenumber]);
+        }
+      },
+      {
+        url: `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lng}&localityLanguage=zh-Hant`,
+        parse: d => joinAddressParts([d?.city || d?.principalSubdivision, d?.locality])
+      }
+    ];
+    for (const provider of providers) {
+      const abort = new AbortController();
+      const timer = setTimeout(() => abort.abort(), 4500);
+      try {
+        const res = await fetch(provider.url, { signal: abort.signal, credentials: 'omit', referrerPolicy: 'no-referrer' });
+        if (!res.ok) continue;
+        const addr = provider.parse(await res.json());
+        if (addr) {
+          addressCache.set(key, addr);
+          return addr;
+        }
+      } catch { /* 改試下一個反查服務 */ }
+      finally { clearTimeout(timer); }
+    }
+    return '';
+  }
+  async function attachAddress(pos) {
+    if (!pos || pos.address) return pos;
+    const addr = await reverseGeocode(pos.lat, pos.lng);
+    pos.address = addr || pos.city || `${pos.lat.toFixed(4)}, ${pos.lng.toFixed(4)}`;
+    return pos;
+  }
   function getBrowserPosition(options) {
     return new Promise((resolve, reject) => {
       if (!navigator.geolocation) { reject(new Error('unsupported')); return; }
@@ -1139,7 +1207,9 @@
   }
   function reasonFor(s) {
     const p = state.prefs;
-    const location = state.userPos ? `直線距離${distText(s)}` : '未取得定位，顯示北北基全區結果';
+    const location = state.userPos
+      ? (state.userPos.address ? `${state.userPos.address} 距離${distText(s)}` : `直線距離${distText(s)}`)
+      : '未取得定位，顯示北北基全區結果';
     const note = (s.menuSource ? '價格依公開食記或菜單整理，請以門市現場為準。' : menus.has(s.id) ? '金額依一般門市菜單，請確認分店售價。' : '') + (s.tasteMissing ? '未標示所選口味，請先確認。' : '');
     return `${location}。搜尋條件為 ${p.flavor}口味${p.cuisine === '不限' ? '' : '、'+p.cuisine}，預算${p.budget.label}。${note}`;
   }
@@ -1207,7 +1277,7 @@
     }));
     const distanceRow = $('#resultDistanceRow');
     distanceRow.hidden = !state.userPos;
-    if (state.userPos) $('#resultDistance').textContent = distText(s);
+    if (state.userPos) $('#resultDistance').textContent = searchDistText(s);
     // 依序取目前這家之後的店家，讓「也可以試試」和再按一次會看到的選擇一致。
     const total = state.ranked.length;
     const alts = [];
@@ -1315,9 +1385,14 @@
       state.userPos = pos;
       if (pos) showUserMarker(pos, false);
       const pricedOnly = prefs.budget.label !== '不限' && !prefs.allowReference;
-      const remote = pos && !pricedOnly ? await Nearby.search(pos, prefs,
-        s => distanceKm(pos.lat,pos.lng,s.lat,s.lng),
-        km => { $('#resultLoadingText').textContent = '正在搜尋附近 ' + km + ' 公里的餐廳…'; }) : null;
+      const addrTask = pos ? attachAddress(pos) : Promise.resolve(null);
+      const [remote] = await Promise.all([
+        pos && !pricedOnly ? Nearby.search(pos, prefs,
+          s => distanceKm(pos.lat,pos.lng,s.lat,s.lng),
+          km => { $('#resultLoadingText').textContent = '正在搜尋附近 ' + km + ' 公里的餐廳…'; }) : Promise.resolve(null),
+        addrTask
+      ]);
+      if (pos) showUserMarker(pos, false);
       const local = rankStores();
       const nearby = remote ? remote.results.filter(item =>
         !stores.some(store=>{
@@ -1525,9 +1600,16 @@
   function showUserMarker(pos, fly = false) {
     if (!map || !pos) return;
     if (userMarker) userMarker.remove();
+    const popupEl = document.createElement('div');
+    const titleEl = document.createElement('strong');
+    titleEl.textContent = `你的位置（${pos.label || '目前位置'}）`;
+    popupEl.append(titleEl);
+    if (pos.address) {
+      popupEl.append(document.createElement('br'), document.createTextNode(pos.address));
+    }
     userMarker = L.circleMarker([pos.lat, pos.lng], {
       radius: 8, color: '#fff', weight: 3, fillColor: '#B04726', fillOpacity: 1
-    }).addTo(map).bindPopup(`你的位置（${pos.label || '目前位置'}）`);
+    }).addTo(map).bindPopup(popupEl);
     if (fly) {
       userMarker.openPopup();
       map.flyTo([pos.lat, pos.lng], pos.source === 'ip' ? 13 : 15);
@@ -1653,10 +1735,11 @@
     btn.textContent = '定位中…';
     try {
       const pos = await getPosition({ force: true });
+      await attachAddress(pos);
       state.userPos = pos;
       showUserMarker(pos, true);
       renderStores();
-      toast(`已定位到你的位置（${pos.label}）`);
+      toast(`已定位到你的位置（${pos.address || pos.label}）`);
     } catch {
       toast('無法取得位置，請檢查瀏覽器權限或網路連線');
     } finally {
@@ -1780,9 +1863,12 @@
     } catch { /* 忽略不支援 permissions API 的瀏覽器 */ }
     if (!pos) pos = await getNetworkPosition();
     if (pos && !state.userPos) {
-      state.userPos = pos;
-      showUserMarker(pos, false);
-      renderStores();
+      await attachAddress(pos);
+      if (!state.userPos) {
+        state.userPos = pos;
+        showUserMarker(pos, false);
+        renderStores();
+      }
     }
   })();
 })();
