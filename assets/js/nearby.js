@@ -172,7 +172,10 @@ const Nearby = (() => {
     const thaiQuery = query === thai && thai.test(s.text);
     const specific = ['拉麵', '壽司', '牛肉麵', '義大利麵', '小籠包', '滷肉飯', '早餐'].includes(p.cuisine)
       ? profiles.find(group => group.name === p.cuisine && query.test(s.text)) : null;
-    const profile = specific || (thaiQuery ? profiles.find(group => group.name === '泰式料理') : hotPot.test(s.text)
+    // 複合式餐廳以使用者明確指定的甜點分類配圖、標示參考價。
+    const dessert = query === sweets && sweets.test(s.text)
+      ? profiles.find(group => ['冰品', '甜點'].includes(group.name) && group.pattern.test(s.text)) : null;
+    const profile = dessert || specific || (thaiQuery ? profiles.find(group => group.name === '泰式料理') : hotPot.test(s.text)
       ? profiles.find(group => group.name === (/麻辣/.test(s.text) ? '麻辣鍋' : '火鍋'))
       : profiles.find(group => group.pattern.test(s.text)));
     const other = !profile && [...foods].find(([, pattern]) => pattern.test(s.text));

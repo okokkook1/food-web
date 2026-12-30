@@ -471,6 +471,79 @@
     }
     renderResult((state.cursor + 1) % state.ranked.length);
   }
+  // 數字對應 photos.html 的 meal 圖片，文字對應原有的 dish 圖片。
+  const photoPools = {
+    拉麵: '44 ramen 57 ramen2 58', 牛肉麵: '66 beefnoodle 52 2',
+    火鍋: 'hotpot 47 26 hotpot2 69 83 73 50', 麻辣鍋: '73 hotpot2 83',
+    壽司: '51 65 sushi 88', 小籠包: '62 xiaolongbao 85 xiaolongbao2',
+    豬排: 'tonkatsu tonkatsu2', 滷肉飯: 'lurou 89 lurou2 90 91', 雞肉飯: '86 chickenrice',
+    咖哩: 'curryrice 30', 牛排: 'steak steak2', 義大利麵: 'pasta 9 48',
+    泰式料理: '36 56 41 thai 22 55 23 32', 臭豆腐: '87 steamedtofu spicytofu',
+    麵食: 'noodlesoup ricenoodle wonton', 豆漿燒餅: 'shaobing 81 eggpancake',
+    早餐: 'eggpancake sandwich 5 45 18 shaobing 76', 早午餐: '5 18 37 45 61',
+    冰品: 'shavedice 21 72 27 78', 甜點: '11 54 7 61 15 taroballs 37 78 pineapple eggyolk 21 72',
+    日式料理: '29 46 14 59 51 tonkatsu 64 30', 蔬食: '60',
+    台式小吃: '53 guabao 68 82 lurou 86 oysteromelette vermicelli pepperbun',
+    韓式: '4 33', 義式: '48 pasta 35 9', 披薩: '35 43', 漢堡: '25 10',
+    咖啡: '34 8 17 28', 咖啡店: '8 34 28 17', 燒烤: '63 1 64',
+    便當: '3 68', 速食: '25 10 sandwich', 輕食: '45 sandwich 60'
+  };
+  const details = [
+    [/打[拋抛]|kaphrao/i,'41'], [/冬[蔭陰]功|tom.?yum/i,'56'], [/綠咖[哩喱]/,'22'],
+    [/泰式炒|pad.?thai/i,'36'], [/泰.*(?:船麵|河粉|麵食)|大心新泰/i,'32 36'],
+    [/臭臭鍋/,'83 hotpot 26'], [/麻辣.*鍋|麻辣燙/,'73 hotpot2'], [/壽喜燒|sukiyaki/i,'50'],
+    [/涮涮|shabu/i,'47 69 hotpot'], [/豚骨|tonkotsu/i,'57 ramen'], [/醬油拉麵/,'44 ramen2'],
+    [/沾麵|tsukemen/i,'58'], [/握壽司/,'88 65 51'], [/壽司|sushi/i,photoPools.壽司],
+    [/烏龍麵|udon/i,'59 75'], [/生魚片|sashimi/i,'46'], [/丼飯|牛丼|gyudon|donburi/i,'14 24'],
+    [/居酒屋|串燒|yakitori|izakaya/i,'64 63 46'], [/燒肉|yakiniku/i,'63 1'],
+    [/排骨飯/,'68'], [/雞肉飯/,'86 chickenrice'], [/[魯滷]肉飯|肉燥飯/,'lurou 89 lurou2 90 91'],
+    [/麵線/,'vermicelli'], [/刈包|割包/,'guabao'], [/蚵仔煎/,'oysteromelette'],
+    [/鍋貼/,'79'], [/水餃|餃子|dumpling/i,'31 79'], [/炒飯/,'20'],
+    [/越南.*麵包|bánh mì/i,'0'], [/越南|河粉|vietnamese|\bpho\b/i,'42 0'],
+    [/豆花/,'15 67'], [/芋圓/,'78 taroballs'], [/刨冰|剉冰|芒果冰|雪花冰/,'72 shavedice'],
+    [/冰淇淋|ice.?cream|gelato/i,'21 27'], [/蛋糕|cake/i,'7 11 54'],
+    [/鬆餅|waffle|pancake/i,'61 37'], [/鳳梨酥/,'pineapple'], [/蛋黃酥/,'eggyolk'],
+    [/蛋餅/,'eggpancake'], [/飯糰/,'76 riceroll'], [/可頌|croissant/i,'13'],
+    [/三明治|吐司|sandwich/i,'45 sandwich 18'], [/早午餐|brunch/i,photoPools.早午餐],
+    [/手搖|奶茶|bubble.?tea/i,'80 6'], [/披薩|比薩|pizza/i,'35 43'],
+    [/漢堡|burger|麥當勞/i,'25 10'], [/咖啡|coffee|cafe/i,photoPools.咖啡]
+  ];
+  function photoOptions(s) {
+    const text = s.text || s.name;
+    const pool = photoPools[s.dish];
+    // 明確料理優先於同店其他標籤，避免「拉麵、壽司」互相蓋過。
+    const fixed = /^(牛肉麵|小籠包|滷肉飯|義大利麵|豬排|牛排|雞肉飯|臭豆腐)$/;
+    const restrict = /^(火鍋|麻辣鍋|拉麵|壽司|泰式料理|甜點|冰品)$/;
+    const category = pool?.split(' ') || [];
+    const detail = fixed.test(s.dish) ? null : details.find(([pattern, keys]) =>
+      (!restrict.test(s.dish) || category.includes(keys.split(' ')[0])) && pattern.test(text));
+    const keys = detail?.[1] || pool;
+    if (!keys) return s.reference?.image ? [s.reference.image] :
+      ['assets/images/hero-food.jpg','assets/images/dish-buffet.jpg','assets/images/dish-taiwanese.jpg'];
+    return keys.split(' ').map(photoPath);
+  }
+  function photoPath(k) {
+    return 'assets/images/' + (/^\d+$/.test(k) ? 'meal-' : 'dish-') + k + '.jpg';
+  }
+  function photoFor(s) {
+    return s.photo || photoOptions(s)[0];
+  }
+  function assignPhotos(list) {
+    const used = new Map();
+    const options = list.map(photoOptions);
+    list.forEach((item, i) => {
+      const previous = list[i-1]?.photo;
+      const next = options[(i+1) % list.length];
+      const avoid = i === list.length-1 ? list[0].photo : next.length === 1 ? next[0] : null;
+      const score = url => (url === previous ? 4 : 0) + (url === avoid ? 2 : 0);
+      const choices = options[i];
+      choices.sort((a,b) => score(a)-score(b) || (used.get(a) || 0)-(used.get(b) || 0));
+      item.photo = choices[0];
+      used.set(item.photo, i+1);
+    });
+  }
+
+
   function renderResult(idx) {
     const s = state.ranked[idx];
     if (!s) return;
@@ -480,8 +553,8 @@
     resultLoading.hidden = true;
     resultContent.hidden = false;
     $('#resultCard').classList.add('is-live');
-    $('#resultImage').src = s.reference?.image || 'assets/images/hero-food.jpg';
-    $('#resultImage').alt = (s.reference ? s.dish : '餐桌') + '示意圖';
+    $('#resultImage').src = photoFor(s);
+    $('#resultImage').alt = s.dish + '示意圖';
     $('#resultMap').hidden = !map;
     $('#resultName').textContent = s.name;
     $('#resultAddress').textContent = s.address;
@@ -676,6 +749,7 @@
       fields.forEach(input => input.readOnly = false);
     }
 
+    assignPhotos(ranked);
     state.ranked = ranked;
     state.cursor = -1;
     state.currentId = null;
@@ -723,11 +797,11 @@
   }
   function cardHTML(s) {
     const fav = favorites.has(s.id);
-    const img = s.reference?.image || 'assets/images/hero-food.jpg';
+    const img = photoFor(s);
     const dist = state.userPos ? `<span class="store-card__dist">${escapeHtml(distText(s))}</span>` : '';
     return `<article class="store-card">
       <div class="store-card__media">
-        <img src="${escapeHtml(img)}" alt="${escapeHtml(s.dish)}" loading="lazy">
+        <img src="${escapeHtml(img)}" alt="${escapeHtml(s.dish)}示意圖" loading="lazy">
         <span class="store-card__city">${escapeHtml(s.dish)}</span>
         <button class="fav-btn${fav ? ' is-fav' : ''}" type="button" data-fav="${escapeHtml(s.id)}" aria-label="${fav ? '取消收藏' : '收藏'}${escapeHtml(s.name)}" aria-pressed="${fav}">
           <svg viewBox="0 0 24 24" fill="${fav ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 20s-7-4.6-7-9.5A4.5 4.5 0 0 1 12 7a4.5 4.5 0 0 1 7 3.5C19 15.4 12 20 12 20Z" stroke-linejoin="round"/></svg>
@@ -793,7 +867,7 @@
         if (place) {
           favorites.set(id, {
             id: place.id, name: place.name, dish: place.dish, address: place.address,
-            hours: place.hours, lat: place.lat, lng: place.lng, reference: place.reference
+            hours: place.hours, lat: place.lat, lng: place.lng, reference: place.reference, photo: place.photo
           });
           toast('已加入收藏');
         }
@@ -976,10 +1050,10 @@
     const s = findPlaceById(id);
     if (!s) return;
     const fav = favorites.has(id);
-    const img = s.reference?.image || 'assets/images/hero-food.jpg';
+    const img = photoFor(s);
     $('#detailTitle').textContent = s.name;
     $('#detailBody').innerHTML = `
-      <img src="${escapeHtml(img)}" alt="${escapeHtml(s.dish)}">
+      <img src="${escapeHtml(img)}" alt="${escapeHtml(s.dish)}示意圖">
       <p class="detail-dish">料理類型：${escapeHtml(s.dish)} · ${escapeHtml(priceText(s))}</p>
       <dl class="detail-meta">
         <dt>地址</dt><dd>${escapeHtml(s.address)}</dd>
@@ -1017,7 +1091,7 @@
         if (place) {
           favorites.set(id, {
             id: place.id, name: place.name, dish: place.dish, address: place.address,
-            hours: place.hours, lat: place.lat, lng: place.lng, reference: place.reference
+            hours: place.hours, lat: place.lat, lng: place.lng, reference: place.reference, photo: place.photo
           });
           toast('已加入收藏');
         }
